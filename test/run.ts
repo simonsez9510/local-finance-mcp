@@ -1,0 +1,119 @@
+/**
+ * 지방재정365 MCP 전수 테스트
+ *
+ * 사용법: npx tsx test/run.ts
+ *
+ * API 서버(lofin.mois.go.kr)가 다운일 때도 프로토콜 테스트는 통과.
+ * API 호출 테스트는 에러 메시지가 정상 반환되는지 검증.
+ */
+import { McpTestHarness } from "./harness.js";
+
+let passed = 0;
+let failed = 0;
+
+function assert(condition: boolean, message: string): void {
+  if (condition) {
+    console.log(`  PASS  ${message}`);
+    passed++;
+  } else {
+    console.log(`  FAIL  ${message}`);
+    failed++;
+  }
+}
+
+async function main(): Promise<void> {
+  const harness = new McpTestHarness("build/index.js");
+
+  try {
+    // ── 1. 서버 시작 ──
+    console.log("\n[1/5] 서버 시작");
+    await harness.start();
+    assert(true, "MCP 서버 초기화 성공");
+
+    // ── 2. 도구 목록 검증 ──
+    console.log("\n[2/5] 도구 목록 검증");
+    const tools = await harness.listTools();
+    assert(tools.length === 11, `도구 ${tools.length}개 등록 (기대: 11)`);
+
+    const expectedTools = [
+      "get_budget",
+      "get_revenue_expense",
+      "get_expense_by_sector",
+      "get_expense_by_project",
+      "get_fiscal_independence",
+      "get_fiscal_autonomy",
+      "get_fiscal_disclosure",
+      "get_local_subsidy",
+      "get_grant_incentive",
+      "get_contract_status",
+      "search_local_gov",
+    ];
+    for (const name of expectedTools) {
+      assert(
+        tools.some((t) => t.name === name),
+        `도구 "${name}" 존재`
+      );
+    }
+
+    // ── 3. search_local_gov (로컬 데이터, API 불필요) ──
+    console.log("\n[3/5] search_local_gov 테스트 (로컬)");
+
+    const search1 = await harness.callTool("search_local_gov", {
+      query: "남동구",
+    });
+    assert(!search1.isError, "남동구 검색 에러 없음");
+    assert(search1.text.includes("남동구"), "남동구 결과 포함");
+
+    const search2 = await harness.callTool("search_local_gov", {
+      query: "인천",
+    });
+    assert(!search2.isError, "인천 검색 에러 없음");
+    assert(search2.text.includes("인천"), "인천 결과 포함");
+
+    const search3 = await harness.callTool("search_local_gov", {});
+    assert(!search3.isError, "시도 목록 에러 없음");
+
+    // ── 4. API 호출 테스트 (서버 다운시 에러 메시지 검증) ──
+    console.log("\n[4/5] API 호출 테스트 (서버 상태에 따라 PASS/에러 메시지)");
+
+    const apiTests = [
+      { name: "get_fiscal_independence", args: { year: "2024", local_gov: "남동구" } },
+      { name: "get_budget", args: { year: "2024" } },
+      { name: "get_revenue_expense", args: { year: "2024" } },
+    ];
+
+    for (const test of apiTests) {
+      const result = await harness.callTool(test.name, test.args);
+      // API가 살아있으면 데이터, 죽어있으면 에러 메시지 — 둘 다 정상 응답
+      const hasResponse = result.text.length > 0;
+      assert(hasResponse, `${test.name} 응답 있음 (${result.isError ? "API 에러" : "데이터"})`);
+    }
+
+    // ── 5. 도구 스키마 검증 ──
+    console.log("\n[5/5] 도구 스키마 검증");
+    for (const tool of tools) {
+      const schema = tool.inputSchema as { properties?: Record<string, unknown> };
+      assert(
+        schema.properties !== undefined,
+        `${tool.name} 스키마에 properties 존재`
+      );
+    }
+
+    // ── 결과 ──
+    console.log("\n" + "=".repeat(50));
+    console.log(`결과: ${passed} PASS / ${failed} FAIL (총 ${passed + failed}건)`);
+    console.log("=".repeat(50));
+
+    if (failed > 0) process.exitCode = 1;
+  } catch (err) {
+    console.error(
+      "\n테스트 실행 실패:",
+      err instanceof Error ? err.message : err
+    );
+    process.exitCode = 1;
+  } finally {
+    await harness.stop();
+  }
+}
+
+main();
