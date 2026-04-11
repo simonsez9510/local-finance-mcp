@@ -1,6 +1,5 @@
 /**
- * 재정자립도(최종) (HUB: JFIED)
- * data.go.kr ID: 15058102
+ * 재정자립도[결산] (HUB: FNCST, 신 시스템)
  */
 import { z } from "zod";
 import { FinanceApiClient, formatRows, truncateResponse } from "../lib/api-client.js";
@@ -17,16 +16,16 @@ export type Input = z.infer<typeof schema>;
 
 export async function handler(api: FinanceApiClient, args: Input) {
   try {
-    let sfrndCode: string | undefined;
+    let lafCd: string | undefined;
     if (args.local_gov) {
       const matches = findLocalGovCode(args.local_gov);
-      if (matches.length > 0) sfrndCode = matches[0].code;
+      if (matches.length > 0) lafCd = matches[0].code;
     }
 
     const result = await api.callHubApi({
-      hubCode: "JFIED",
-      accnut_year: args.year,
-      sfrnd_code: sfrndCode,
+      hubCode: "FNCST",
+      fyr: args.year,
+      laf_cd: lafCd,
       pIndex: args.page,
       pSize: args.size,
     });

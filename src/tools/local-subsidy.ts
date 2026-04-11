@@ -1,13 +1,12 @@
 /**
- * 지방보조금 (HUB: LOCGOVSBSDY)
- * data.go.kr ID: 15138713
+ * 지방보조금 (HUB: UCMZQA, 신 시스템 - 필수 파라미터 없음)
  */
 import { z } from "zod";
 import { FinanceApiClient, formatRows, truncateResponse } from "../lib/api-client.js";
 import { findLocalGovCode } from "../lib/local-gov-codes.js";
 
 export const schema = z.object({
-  year: z.string().describe("회계연도 (예: 2024)"),
+  year: z.string().optional().describe("회계연도 (예: 2024) — 선택"),
   local_gov: z.string().optional().describe("자치단체명 — 생략시 전체"),
   page: z.number().default(1).describe("페이지 번호"),
   size: z.number().default(100).describe("페이지당 건수"),
@@ -17,16 +16,16 @@ export type Input = z.infer<typeof schema>;
 
 export async function handler(api: FinanceApiClient, args: Input) {
   try {
-    let sfrndCode: string | undefined;
+    let lafCd: string | undefined;
     if (args.local_gov) {
       const matches = findLocalGovCode(args.local_gov);
-      if (matches.length > 0) sfrndCode = matches[0].code;
+      if (matches.length > 0) lafCd = matches[0].code;
     }
 
     const result = await api.callHubApi({
-      hubCode: "LOCGOVSBSDY",
-      accnut_year: args.year,
-      sfrnd_code: sfrndCode,
+      hubCode: "UCMZQA",
+      fyr: args.year,
+      laf_cd: lafCd,
       pIndex: args.page,
       pSize: args.size,
     });

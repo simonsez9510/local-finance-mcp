@@ -1,6 +1,5 @@
 /**
- * 우리 지자체 재정공시 (HUB: LOCGOVFINDSC)
- * data.go.kr ID: 15138709
+ * 우리 지자체 재정공시 (HUB: FINLK, 신 시스템)
  */
 import { z } from "zod";
 import { FinanceApiClient, formatRows, truncateResponse } from "../lib/api-client.js";
@@ -17,16 +16,16 @@ export type Input = z.infer<typeof schema>;
 
 export async function handler(api: FinanceApiClient, args: Input) {
   try {
-    let sfrndCode: string | undefined;
+    let lafCd: string | undefined;
     if (args.local_gov) {
       const matches = findLocalGovCode(args.local_gov);
-      if (matches.length > 0) sfrndCode = matches[0].code;
+      if (matches.length > 0) lafCd = matches[0].code;
     }
 
     const result = await api.callHubApi({
-      hubCode: "LOCGOVFINDSC",
-      accnut_year: args.year,
-      sfrnd_code: sfrndCode,
+      hubCode: "FINLK",
+      fyr: args.year,
+      laf_cd: lafCd,
       pIndex: args.page,
       pSize: args.size,
     });

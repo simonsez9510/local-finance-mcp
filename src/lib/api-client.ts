@@ -1,9 +1,8 @@
 /**
- * 지방재정365 API 클라이언트
+ * 지방재정365 API 클라이언트 (신 시스템)
  *
- * 두 가지 엔드포인트 지원:
- * 1. HUB API: https://lofin.mois.go.kr/HUB/{CODE}
- * 2. data.go.kr 프록시: 공공데이터포털 경유
+ * 신 도메인: https://www.lofin365.go.kr/lf/hub/{CODE}
+ * 마이그레이션 일자: 2026-04-11 (구 lofin.mois.go.kr 시스템 종료)
  */
 
 import { getApiKey } from "./api-keys.js";
@@ -14,8 +13,8 @@ export interface ApiClientOptions {
 
 export interface HubApiParams {
   hubCode: string;
-  accnut_year?: string;
-  sfrnd_code?: string;
+  fyr?: string;
+  laf_cd?: string;
   pIndex?: number;
   pSize?: number;
   [key: string]: string | number | undefined;
@@ -34,62 +33,35 @@ const TIMEOUT_MS = 30000;
 const MAX_RESPONSE_LENGTH = 50000; // 50KB
 
 export class FinanceApiClient {
-  private fallbackKey: string;
-  private hubBaseUrl = "https://lofin.mois.go.kr/HUB";
+  private apiKey: string;
+  private hubBaseUrl = "https://www.lofin365.go.kr/lf/hub";
 
   constructor(options: ApiClientOptions = {}) {
-    this.fallbackKey = options.serviceKey || "";
+    this.apiKey = options.serviceKey || getApiKey();
   }
 
   /**
-   * HUB API 호출 (API별 개별 인증키 사용)
+   * HUB API 호출 (신 시스템 - 단일 인증키)
    */
   async callHubApi(params: HubApiParams): Promise<ApiResponse> {
     const { hubCode, ...queryParams } = params;
     const url = new URL(`${this.hubBaseUrl}/${hubCode}`);
 
-    // API별 개별 인증키 사용, 없으면 fallback
-    const apiKey = (() => {
-      try { return getApiKey(hubCode); } catch { return this.fallbackKey; }
-    })();
-    url.searchParams.set("key", apiKey);
-    url.searchParams.set("type", "json");
+    // 신 시스템: 대문자 Key, Type
+    url.searchParams.set("Key", this.apiKey);
+    url.searchParams.set("Type", "json");
     url.searchParams.set("pIndex", String(queryParams.pIndex || 1));
     url.searchParams.set("pSize", String(queryParams.pSize || 100));
 
-    if (queryParams.accnut_year) {
-      url.searchParams.set("accnut_year", String(queryParams.accnut_year));
-    }
-    if (queryParams.sfrnd_code) {
-      url.searchParams.set("sfrnd_code", String(queryParams.sfrnd_code));
-    }
-
-    // 추가 파라미터
+    // 데이터셋별 파라미터 (fyr, laf_cd, exe_ymd, smz_ctrt_ymd 등)
     for (const [key, value] of Object.entries(queryParams)) {
-      if (value !== undefined && !["pIndex", "pSize", "accnut_year", "sfrnd_code"].includes(key)) {
+      if (value !== undefined && !["pIndex", "pSize"].includes(key)) {
         url.searchParams.set(key, String(value));
       }
     }
 
     const data = await this.fetchWithRetry(url.toString());
     return this.parseHubResponse(data, hubCode);
-  }
-
-  /**
-   * data.go.kr API 호출 (서비스키 인증)
-   */
-  async callDataGoKr(endpoint: string, params: Record<string, string | number | undefined> = {}): Promise<unknown> {
-    const url = new URL(endpoint);
-    url.searchParams.set("serviceKey", this.fallbackKey);
-    url.searchParams.set("type", "json");
-
-    for (const [key, value] of Object.entries(params)) {
-      if (value !== undefined) {
-        url.searchParams.set(key, String(value));
-      }
-    }
-
-    return this.fetchWithRetry(url.toString());
   }
 
   /**
@@ -139,7 +111,10 @@ export class FinanceApiClient {
   }
 
   /**
-   * HUB API 응답 파싱
+   * HUB API 응답 파싱 (신 시스템)
+   *
+   * 응답 형식: { "HUBCODE": [{ "head": [...] }, { "row": [...] }] }
+   * 에러: { "RESULT": [{ "CODE": "ERROR-300", "MESSAGE": "..." }] }
    */
   private parseHubResponse(data: unknown, hubCode: string): ApiResponse {
     if (!data || typeof data !== "object") {
@@ -148,20 +123,29 @@ export class FinanceApiClient {
 
     const obj = data as Record<string, unknown>;
 
-    // HUB API 응답 형식: { "CODE": [{ "head": [...], "row": [...] }] }
-    const hubData = obj[hubCode];
-    if (Array.isArray(hubData) && hubData.length > 0) {
-      const first = hubData[0] as Record<string, unknown>;
-      return {
-        head: first.head as ApiResponse["head"],
-        row: first.row as ApiResponse["row"],
-      };
+    // 에러/정보 응답 (top-level RESULT)
+    if (obj.RESULT) {
+      const resultArr = obj.RESULT as Array<{ CODE: string; MESSAGE: string }>;
+      const result = Array.isArray(resultArr) ? resultArr[0] : (resultArr as { CODE: string; MESSAGE: string });
+      if (result?.CODE && result.CODE !== "INFO-000") {
+        if (result.CODE === "INFO-200") {
+          return { head: [], row: [] };
+        }
+        throw new Error(`API 에러 [${result.CODE}]: ${result.MESSAGE}`);
+      }
     }
 
-    // 에러 응답 확인
-    if (obj.RESULT) {
-      const result = obj.RESULT as { CODE: string; MESSAGE: string };
-      throw new Error(`API 에러 [${result.CODE}]: ${result.MESSAGE}`);
+    // 신 시스템 응답 형식: { "HUBCODE": [{head: [...]}, {row: [...]}] }
+    const hubData = obj[hubCode];
+    if (Array.isArray(hubData) && hubData.length > 0) {
+      let head: ApiResponse["head"] = [];
+      let row: ApiResponse["row"] = [];
+      for (const item of hubData) {
+        const itemObj = item as Record<string, unknown>;
+        if (itemObj.head) head = itemObj.head as ApiResponse["head"];
+        if (itemObj.row) row = itemObj.row as ApiResponse["row"];
+      }
+      return { head, row };
     }
 
     return { head: [], row: [] };
