@@ -270,16 +270,30 @@ export function findLocalGovCode(query: string): LocalGov[] {
     .replace(/특별시|광역시|특별자치시|특별자치도/g, "")
     .replace(/도$/, "");
 
-  // 1. 정확 일치
+  // 1. 정확 일치 (예: "인천서구" → 인천서구)
   const exact = LOCAL_GOVS.filter((g) => g.name === normalized);
   if (exact.length > 0) return exact;
 
-  // 2. name이 query를 포함하는 경우 (예: "인천남동구"에 "남동구"가 포함)
+  // 2. endsWith 매칭 (예: "서구" → 인천서구, 부산서구, 대구서구)
+  // includes 대신 endsWith를 써서 "서울강서구"가 "서구"에 매칭되는 문제 방지
+  const endMatch = LOCAL_GOVS.filter((g) => g.name.endsWith(normalized));
+  if (endMatch.length === 1) return endMatch;
+  if (endMatch.length > 1) {
+    // 여러 결과면 region으로 좁히기 시도
+    // normalized에서 region 추출 (예: "인천서구" → region="인천")
+    for (const gov of endMatch) {
+      if (gov.region && normalized.startsWith(gov.region)) {
+        return [gov];
+      }
+    }
+    return endMatch; // 여전히 여러 개면 전부 반환 (AI가 선택)
+  }
+
+  // 3. name이 query를 포함 (fallback)
   const contains = LOCAL_GOVS.filter((g) => g.name.includes(normalized));
   if (contains.length > 0) return contains;
 
-  // 3. region(시도) + name 조합 매칭
-  // 예: 입력 "인천남동구" → region="인천", name="남동구" 매칭
+  // 4. region(시도) + name 조합 매칭
   for (const gov of LOCAL_GOVS) {
     if (!gov.region) continue;
     const combined = gov.region + gov.name.replace(gov.region, "");
@@ -287,4 +301,32 @@ export function findLocalGovCode(query: string): LocalGov[] {
   }
 
   return [];
+}
+
+/**
+ * 자치단체 코드 단일 반환 (다중 매칭 시 에러 발생)
+ *
+ * 도구 핸들러에서 사용: const code = resolveLocalGov("서구");
+ * 여러 매칭이면 에러 메시지에 후보 목록 포함 → AI가 정확한 이름으로 재시도
+ */
+export function resolveLocalGov(query: string): { code: string; name: string } {
+  const matches = findLocalGovCode(query);
+
+  if (matches.length === 0) {
+    throw new Error(`"${query}"에 해당하는 자치단체를 찾을 수 없습니다. search_local_gov 도구로 정확한 명칭을 먼저 확인하세요.`);
+  }
+
+  if (matches.length === 1) {
+    return { code: matches[0].code, name: matches[0].name };
+  }
+
+  // 여러 매칭: 후보 목록을 에러 메시지에 포함
+  const candidates = matches
+    .slice(0, 10)
+    .map((m) => `${m.name}(${m.region || ""})`)
+    .join(", ");
+  throw new Error(
+    `"${query}"에 해당하는 자치단체가 ${matches.length}건 있습니다: ${candidates}. ` +
+    `정확한 명칭(예: "인천서구")을 입력하세요.`
+  );
 }

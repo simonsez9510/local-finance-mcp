@@ -3,7 +3,7 @@
  */
 import { z } from "zod";
 import { FinanceApiClient, formatRows, truncateResponse } from "../lib/api-client.js";
-import { findLocalGovCode } from "../lib/local-gov-codes.js";
+import { resolveLocalGov } from "../lib/local-gov-codes.js";
 
 export const schema = z.object({
   year: z.string().describe("회계연도 (예: 2024)"),
@@ -18,8 +18,8 @@ export async function handler(api: FinanceApiClient, args: Input) {
   try {
     let lafCd: string | undefined;
     if (args.local_gov) {
-      const matches = findLocalGovCode(args.local_gov);
-      if (matches.length > 0) lafCd = matches[0].code;
+      const resolved = resolveLocalGov(args.local_gov);
+      lafCd = resolved.code;
     }
 
     const result = await api.callHubApi({
