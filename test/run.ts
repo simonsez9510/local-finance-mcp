@@ -33,7 +33,7 @@ async function main(): Promise<void> {
     // ── 2. 도구 목록 검증 ──
     console.log("\n[2/5] 도구 목록 검증");
     const tools = await harness.listTools();
-    assert(tools.length === 11, `도구 ${tools.length}개 등록 (기대: 11)`);
+    assert(tools.length === 12, `도구 ${tools.length}개 등록 (기대: 12)`);
 
     const expectedTools = [
       "get_budget",
@@ -47,6 +47,7 @@ async function main(): Promise<void> {
       "get_grant_incentive",
       "get_contract_status",
       "search_local_gov",
+      "get_fiscal_profile",
     ];
     for (const name of expectedTools) {
       assert(
@@ -72,6 +73,31 @@ async function main(): Promise<void> {
 
     const search3 = await harness.callTool("search_local_gov", {});
     assert(!search3.isError, "시도 목록 에러 없음");
+
+    const profile1 = await harness.callTool("get_fiscal_profile", { local_gov: "광진구" });
+    assert(!profile1.isError, "광진구 프로필 에러 없음");
+    assert(profile1.text.includes("통합재정자립도: 23.6%") && profile1.text.includes("통합재정자주도: 45.5%"), "광진구 NABO 값 원문 일치");
+    assert(profile1.text.includes("(자치구)"), "광진구 유형 자치구");
+
+    const profile2 = await harness.callTool("get_fiscal_profile", { local_gov: "서구" });
+    assert(profile2.isError === true, "서구 다중 매칭은 에러");
+
+    const profile3 = await harness.callTool("get_fiscal_profile", { local_gov: "인천제물포구" });
+    assert(!profile3.isError && profile3.text.includes("신설된 구"), "인천제물포구 신설구 안내");
+    assert(profile3.text.includes("증감률 미산정"), "제물포구 증감률 미산정 처리");
+
+    const profile4 = await harness.callTool("get_fiscal_profile", { local_gov: "세종본청" });
+    assert(!profile4.isError && profile4.text.includes("특·광역시 본청"), "세종 본청 유형 분류");
+
+    const profile5 = await harness.callTool("get_fiscal_profile", { local_gov: "봉화군" });
+    assert(profile5.text.includes("이전재원 의존형"), "봉화군 자주도-자립도 격차 표시");
+
+    const profile7 = await harness.callTool("get_fiscal_profile", { local_gov: "서울본청" });
+    assert(!profile7.isError && profile7.text.includes("통합재정자립도: 75.5%"), "서울본청 NABO 값 원문 일치");
+    assert(profile7.text.includes("재정자립도[결산]:") && !profile7.text.includes("undefined"), "서울본청 결산 줄 출력");
+
+    const profile6 = await harness.callTool("get_fiscal_profile", { local_gov: "존재하지않는구" });
+    assert(profile6.isError === true, "없는 단체는 에러");
 
     // ── 4. API 호출 테스트 (서버 다운시 에러 메시지 검증) ──
     console.log("\n[4/5] API 호출 테스트 (서버 상태에 따라 PASS/에러 메시지)");

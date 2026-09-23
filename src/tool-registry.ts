@@ -20,6 +20,7 @@ import * as localSubsidy from "./tools/local-subsidy.js";
 import * as grantIncentive from "./tools/grant-incentive.js";
 import * as contract from "./tools/contract.js";
 import * as searchLocalGov from "./tools/search-local-gov.js";
+import * as fiscalProfile from "./tools/fiscal-profile.js";
 
 interface ToolDef {
   name: string;
@@ -144,6 +145,12 @@ const TOOLS: ToolDef[] = [
     description: "계약현황 조회 — 지자체 일일 계약 정보 (지방재정365)",
     schema: zodToJsonSchema(contract.schema),
     handler: contract.handler,
+  },
+  {
+    name: "get_fiscal_profile",
+    description: "재정 프로필 — NABO 「2026 대한민국 지방재정」 부록 지표 + 같은 유형 내 순위·평균 + 최신 결산 자립도·자주도 (비교 기준)",
+    schema: zodToJsonSchema(fiscalProfile.schema),
+    handler: fiscalProfile.handler,
   },
   {
     name: "search_local_gov",
