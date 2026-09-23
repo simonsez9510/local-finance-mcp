@@ -1,13 +1,14 @@
 /**
  * 신 시스템 (lofin365.go.kr) 자치단체 코드 매핑
  *
- * 출처: FNCST API 응답에서 추출 (2026-04-11 기준 243개)
+ * 출처: FNCST API 응답에서 추출 (2026-04-11 기준 243개) + 2026.7.1 개편 코드 5건(WCEGCF·HCFDA 실측, 2026-09-23)
  */
 
 export interface LocalGov {
   code: string;
   name: string;
   region: string;
+  note?: string;
 }
 
 export const LOCAL_GOVS: LocalGov[] = [
@@ -65,17 +66,21 @@ export const LOCAL_GOVS: LocalGov[] = [
   { code: "2771000", name: "대구달성군", region: "대구" },
   { code: "2772000", name: "대구군위군", region: "대구" },
   { code: "2800000", name: "인천본청", region: "인천" },
-  { code: "2811000", name: "인천중구", region: "인천" },
-  { code: "2812000", name: "인천동구", region: "인천" },
+  { code: "2811000", name: "인천중구", region: "인천", note: "2026.7.1 폐지 — 내륙은 인천제물포구, 섬지역은 인천영종구. 이후 이 코드 데이터 없음" },
+  { code: "2812000", name: "인천동구", region: "인천", note: "2026.7.1 폐지 — 인천제물포구로 통합. 이후 이 코드 데이터 없음" },
   { code: "2813000", name: "인천미추홀구", region: "인천" },
   { code: "2814000", name: "인천연수구", region: "인천" },
   { code: "2815000", name: "인천남동구", region: "인천" },
   { code: "2816000", name: "인천부평구", region: "인천" },
   { code: "2817000", name: "인천계양구", region: "인천" },
-  { code: "2818000", name: "인천서구", region: "인천" },
+  { code: "2818000", name: "인천서구", region: "인천", note: "2026.7.1부터 이 코드는 인천서해구(검단구 분리). 7.1 전후 데이터가 같은 코드로 이어짐" },
+  { code: "2818000", name: "인천서해구", region: "인천", note: "2026.7.1 신설(옛 인천서구 코드 승계, 검단구 분리)" },
+  { code: "2811500", name: "인천영종구", region: "인천", note: "2026.7.1 신설(옛 인천중구 섬지역)" },
+  { code: "2812500", name: "인천제물포구", region: "인천", note: "2026.7.1 신설(옛 인천중구 내륙 + 인천동구)" },
+  { code: "2818500", name: "인천검단구", region: "인천", note: "2026.7.1 신설(옛 인천서구에서 분리)" },
   { code: "2871000", name: "인천강화군", region: "인천" },
   { code: "2872000", name: "인천옹진군", region: "인천" },
-  { code: "2900000", name: "광주본청", region: "광주" },
+  { code: "2900000", name: "광주본청", region: "광주", note: "2026.7.1 전남광주통합특별시 출범 — 이후 본청 데이터는 전남광주본청(6100000)" },
   { code: "2911000", name: "광주동구", region: "광주" },
   { code: "2912000", name: "광주서구", region: "광주" },
   { code: "2913000", name: "광주남구", region: "광주" },
@@ -188,7 +193,8 @@ export const LOCAL_GOVS: LocalGov[] = [
   { code: "4576000", name: "전북순창군", region: "전북" },
   { code: "4577000", name: "전북고창군", region: "전북" },
   { code: "4578000", name: "전북부안군", region: "전북" },
-  { code: "4600000", name: "전남본청", region: "전남" },
+  { code: "4600000", name: "전남본청", region: "전남", note: "2026.7.1 전남광주통합특별시 출범 — 이후 본청 데이터는 전남광주본청(6100000)" },
+  { code: "6100000", name: "전남광주본청", region: "전남광주", note: "2026.7.1 출범(전남광주통합특별시). 하위 시군구 코드는 기존 광주·전남 코드 유지" },
   { code: "4611000", name: "전남목포시", region: "전남" },
   { code: "4612000", name: "전남여수시", region: "전남" },
   { code: "4613000", name: "전남순천시", region: "전남" },
@@ -267,7 +273,7 @@ export function findLocalGovCode(query: string): LocalGov[] {
   // 공백 제거 + 시도 접미사 제거
   const normalized = query
     .replace(/\s+/g, "")
-    .replace(/특별시|광역시|특별자치시|특별자치도/g, "")
+    .replace(/통합특별시|특별시|광역시|특별자치시|특별자치도/g, "")
     .replace(/도$/, "");
 
   // 1. 정확 일치 (예: "인천서구" → 인천서구)

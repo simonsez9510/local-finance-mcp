@@ -78,6 +78,20 @@ function rankWithin(row: NaboEntityRow, type: EntityType, key: keyof NaboEntityR
   return `${peers.length}곳 중 ${rank}위(높은 순) · 유형 평균 ${avg.toFixed(1)}`;
 }
 
+const REFORM_CODES_FROM_2026: Record<string, string> = {
+  "2818000": "2026.7.1부터 이 코드는 인천서해구(검단구 분리)로 이어져 개편 전 인천서구와 섞입니다.",
+  "2811000": "인천중구는 2026.7.1 폐지됐습니다.",
+  "2812000": "인천동구는 2026.7.1 폐지됐습니다.",
+  "2900000": "광주본청은 2026.7.1 전남광주통합특별시로 통합됐습니다.",
+  "4600000": "전남본청은 2026.7.1 전남광주통합특별시로 통합됐습니다.",
+};
+
+function settlementSkipReason(isIncheonNew: boolean, code: string | undefined, year: string): string | null {
+  if (isIncheonNew) return "2026.7.1 신설 구라 개편 전 결산이 없습니다(옛 구의 결산을 신설 구 값으로 쓰지 않음).";
+  if (code && Number(year) >= 2026 && REFORM_CODES_FROM_2026[code]) return REFORM_CODES_FROM_2026[code];
+  return null;
+}
+
 function reformNote(row: NaboEntityRow): string | null {
   if (row.sido === "인천" && INCHEON_NEW.has(row.entity)) {
     return "2026.7.1 인천 행정구역 개편으로 신설된 구입니다. 부록에는 인구·고령인구비율만 있고, 인구증감률은 원문에 13.0으로 표기돼 있으나 전년 대비 산출 근거가 없어 미산정으로 표시합니다.";
@@ -118,6 +132,9 @@ async function fetchSettlement(api: FinanceApiClient, code: string, year: string
 }
 
 export async function handler(api: FinanceApiClient, args: Input) {
+  if (args.settlement_year !== undefined && !/^\d{4}$/.test(String(args.settlement_year))) {
+    return { content: [{ type: "text" as const, text: `재정 프로필 조회 실패: settlement_year는 네 자리 연도여야 합니다(입력: ${args.settlement_year}).` }], isError: true };
+  }
   let found: { row: NaboEntityRow; code?: string };
   try {
     found = findRow(args.local_gov);
@@ -166,10 +183,13 @@ export async function handler(api: FinanceApiClient, args: Input) {
   lines.push("", "### 표시", ...(flags.length ? flags : ["- 해당 없음"]));
 
   lines.push("", `### 지방재정365 결산 (${settlementYear}년)`);
-  if (code) {
+  const reformSkip = settlementSkipReason(isIncheonNew, code, settlementYear);
+  if (reformSkip) {
+    lines.push(`- 조회하지 않음: ${reformSkip}`);
+  } else if (code) {
     lines.push(...(await fetchSettlement(api, code, settlementYear)));
   } else {
-    lines.push("- 자치단체 코드가 없어 조회하지 않았습니다(행정구역 개편 등).");
+    lines.push("- 자치단체 코드가 없어 조회하지 않았습니다.");
   }
 
   lines.push(

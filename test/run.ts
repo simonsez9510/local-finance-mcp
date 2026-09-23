@@ -74,6 +74,15 @@ async function main(): Promise<void> {
     const search3 = await harness.callTool("search_local_gov", {});
     assert(!search3.isError, "시도 목록 에러 없음");
 
+    const search4 = await harness.callTool("search_local_gov", { query: "전남광주통합특별시" });
+    assert(search4.text.includes("6100000"), "전남광주통합특별시 → 6100000");
+    const search5 = await harness.callTool("search_local_gov", { query: "제물포구" });
+    assert(search5.text.includes("2812500") && search5.text.includes("2026.7.1 신설"), "제물포구 코드·개편 안내");
+    const search6 = await harness.callTool("search_local_gov", { query: "서구" });
+    assert(search6.text.includes("- **인천서구**") && !search6.text.includes("- **인천서해구**"), "서구 검색에 서해구 행 미포함");
+    const search7 = await harness.callTool("search_local_gov", { query: "인천서구" });
+    assert(search7.text.includes("인천서해구(검단구 분리)"), "인천서구 코드 승계 안내");
+
     const profile1 = await harness.callTool("get_fiscal_profile", { local_gov: "광진구" });
     assert(!profile1.isError, "광진구 프로필 에러 없음");
     assert(profile1.text.includes("통합재정자립도: 23.6%") && profile1.text.includes("통합재정자주도: 45.5%"), "광진구 NABO 값 원문 일치");
@@ -95,6 +104,13 @@ async function main(): Promise<void> {
     const profile7 = await harness.callTool("get_fiscal_profile", { local_gov: "서울본청" });
     assert(!profile7.isError && profile7.text.includes("통합재정자립도: 75.5%"), "서울본청 NABO 값 원문 일치");
     assert(profile7.text.includes("재정자립도[결산]:") && !profile7.text.includes("undefined"), "서울본청 결산 줄 출력");
+
+    const profile8 = await harness.callTool("get_fiscal_profile", { local_gov: "인천서구", settlement_year: "2026" });
+    assert(profile8.text.includes("조회하지 않음") && profile8.text.includes("인천서해구"), "인천서구 2026 결산 가드");
+    const profile10 = await harness.callTool("get_fiscal_profile", { local_gov: "인천서구", settlement_year: "2026년" });
+    assert(profile10.isError === true && profile10.text.includes("네 자리 연도"), "비정상 연도 입력 거부");
+    const profile9 = await harness.callTool("get_fiscal_profile", { local_gov: "인천서해구" });
+    assert(profile9.text.includes("조회하지 않음") && !profile9.text.includes("재정자립도[결산]:"), "서해구 옛 서구 결산 차단");
 
     const profile6 = await harness.callTool("get_fiscal_profile", { local_gov: "존재하지않는구" });
     assert(profile6.isError === true, "없는 단체는 에러");

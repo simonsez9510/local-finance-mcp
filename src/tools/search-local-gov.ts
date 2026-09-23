@@ -1,6 +1,6 @@
 /**
  * 자치단체코드 검색 (유틸리티 도구, 신 시스템)
- * 로컬 매핑(LOCAL_GOVS 243건)에서 검색
+ * 로컬 매핑(LOCAL_GOVS)에서 검색
  */
 import { z } from "zod";
 import { FinanceApiClient } from "../lib/api-client.js";
@@ -18,7 +18,7 @@ export async function handler(_api: FinanceApiClient, args: Input) {
       const headquarters = LOCAL_GOVS.filter((g) => g.name.endsWith("본청"));
       const lines = ["## 광역자치단체 본청 목록", ""];
       for (const h of headquarters) {
-        lines.push(`- **${h.name}** (${h.code})`);
+        lines.push(`- **${h.name}** (${h.code})${h.note ? ` — ${h.note}` : ""}`);
       }
       lines.push("", "시군구를 검색하려면 자치단체명을 입력하세요 (예: '남동구', '인천 남동구').");
       return { content: [{ type: "text" as const, text: lines.join("\n") }] };
@@ -39,7 +39,7 @@ export async function handler(_api: FinanceApiClient, args: Input) {
     const lines = [`## "${args.query}" 검색 결과 (${results.length}건)`, ""];
     for (const r of results) {
       const region = r.region ? ` [${r.region}]` : "";
-      lines.push(`- **${r.name}**${region} — 코드: \`${r.code}\``);
+      lines.push(`- **${r.name}**${region} — 코드: \`${r.code}\`${r.note ? ` — ${r.note}` : ""}`);
     }
 
     return { content: [{ type: "text" as const, text: lines.join("\n") }] };
