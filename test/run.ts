@@ -33,7 +33,7 @@ async function main(): Promise<void> {
     // ── 2. 도구 목록 검증 ──
     console.log("\n[2/5] 도구 목록 검증");
     const tools = await harness.listTools();
-    assert(tools.length === 12, `도구 ${tools.length}개 등록 (기대: 12)`);
+    assert(tools.length === 13, `도구 ${tools.length}개 등록 (기대: 13)`);
 
     const expectedTools = [
       "get_budget",
@@ -48,6 +48,7 @@ async function main(): Promise<void> {
       "get_contract_status",
       "search_local_gov",
       "get_fiscal_profile",
+      "check_fiscal_crisis_indicators",
     ];
     for (const name of expectedTools) {
       assert(
@@ -87,7 +88,7 @@ async function main(): Promise<void> {
     assert(!profile1.isError, "광진구 프로필 에러 없음");
     assert(profile1.text.includes("통합재정자립도: 23.6%") && profile1.text.includes("통합재정자주도: 45.5%"), "광진구 NABO 값 원문 일치");
     assert(profile1.text.includes("(자치구)"), "광진구 유형 자치구");
-    assert(profile1.text.includes("19년 27 ·") && profile1.text.includes("26년 23.9 (-3.1%p) / 전국 51.3→47.4"), "자치구 자립도 추이 원문 일치");
+    assert(profile1.text.includes("원문 유형 \"자치구\" 평균") && profile1.text.includes("19년 27 ·") && profile1.text.includes("26년 23.9 (-3.1%p) / 전국 51.3→47.4"), "자치구 자립도 추이 원문 일치");
 
     const profile2 = await harness.callTool("get_fiscal_profile", { local_gov: "서구" });
     assert(profile2.isError === true, "서구 다중 매칭은 에러");
@@ -115,6 +116,23 @@ async function main(): Promise<void> {
 
     const profile6 = await harness.callTool("get_fiscal_profile", { local_gov: "존재하지않는구" });
     assert(profile6.isError === true, "없는 단체는 에러");
+
+    const crisis1 = await harness.callTool("check_fiscal_crisis_indicators", { local_gov: "광진구", year: "2024" });
+    assert(!crisis1.isError && crisis1.text.includes("통합재정수지비율[결산]: **-9.57%**"), "광진구 수지비율 실측값");
+    assert(crisis1.text.includes("3/6 지표 확인, 3개 확인 불가 — 종합 판정 불가"), "위기 도구 고정 문구");
+    assert(!crisis1.text.includes("정상") && !crisis1.text.includes("해당 없음"), "위기 도구 '정상'·'해당 없음' 미사용");
+    const crisis2 = await harness.callTool("check_fiscal_crisis_indicators", { local_gov: "광주북구", year: "2024" });
+    assert(crisis2.text.includes("지방공기업 부채비율(자본 대비): **2010.44%** → 위기 기준 초과"), "광주북구 공기업부채 위기 기준 초과 표시");
+    assert(crisis2.text.includes("공식 지정 여부와는 별개"), "기준 초과 시 지정과 구분 문구");
+    const crisis3 = await harness.callTool("check_fiscal_crisis_indicators", { local_gov: "인천제물포구" });
+    assert(crisis3.text.includes("신설 구라") && crisis3.text.includes("0/6 지표 확인"), "신설구 데이터 없음 처리");
+    assert(crisis2.text.includes("3/6 지표 확인, 3개 확인 불가 — 종합 판정 불가"), "기준 초과 시에도 확인 범위 고정 문구");
+    const crisis5 = await harness.callTool("check_fiscal_crisis_indicators", { local_gov: "인천서구", year: "2026" });
+    assert(crisis5.text.includes("조회하지 않음") && crisis5.text.includes("0/6 지표 확인"), "인천서구 2026 위기 조회 생략");
+    const crisis6 = await harness.callTool("check_fiscal_crisis_indicators", { local_gov: "전남광주통합특별시", year: "2024" });
+    assert(crisis6.text.includes("2026.7.1 출범") && crisis6.text.includes("0/6 지표 확인"), "전남광주본청 개편 전 연도 생략");
+    const crisis4 = await harness.callTool("check_fiscal_crisis_indicators", { local_gov: "광진구", year: "24" });
+    assert(crisis4.isError === true, "위기 도구 비정상 연도 거부");
 
     // ── 4. API 호출 테스트 (서버 다운시 에러 메시지 검증) ──
     console.log("\n[4/5] API 호출 테스트 (서버 상태에 따라 PASS/에러 메시지)");

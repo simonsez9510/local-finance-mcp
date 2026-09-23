@@ -6,6 +6,7 @@ import { FinanceApiClient } from "../lib/api-client.js";
 import { resolveLocalGov } from "../lib/local-gov-codes.js";
 import { NABO2026_ENTITIES, NaboEntityRow } from "../data/nabo2026.js";
 import { NABO2026_TRENDS } from "../data/nabo2026-trends.js";
+import { parseRate } from "./crisis-indicators.js";
 
 export const schema = z.object({
   local_gov: z.string().describe("자치단체명 (예: 광진구, 서울광진구, 서울본청)"),
@@ -128,10 +129,9 @@ async function fetchSettlement(api: FinanceApiClient, code: string, year: string
     }
     const r = res.value.row?.[0];
     if (!r || r.laf_cd !== code) return `- ${label}: ${year}년 데이터 없음`;
-    const after = Number(r.rate2);
-    const before = Number(r.rate1);
-    if (r.rate2 === null || r.rate2 === undefined || r.rate2 === "" || !Number.isFinite(after) ||
-        r.rate1 === null || r.rate1 === undefined || r.rate1 === "" || !Number.isFinite(before)) {
+    const after = parseRate(r.rate2);
+    const before = parseRate(r.rate1);
+    if (after === null || before === null) {
       return `- ${label}: ${year}년 값 누락`;
     }
     return `- ${label}: 개편 후 ${after}% · 개편 전 ${before}%`;
@@ -183,7 +183,7 @@ export async function handler(api: FinanceApiClient, args: Input) {
   }
 
   const trendType = TREND_TYPE[type];
-  lines.push("", `### 유형 추이 2019→2026 — NABO 본문(인쇄 pp.106~107), ${type} 평균`);
+  lines.push("", `### 유형 추이 2019→2026 — NABO 본문(인쇄 pp.106~107) 원문 유형 "${trendType}" 평균`);
   for (const metric of ["통합재정자립도", "통합재정자주도"]) {
     const t = NABO2026_TRENDS[metric].byType;
     const series = t[trendType];

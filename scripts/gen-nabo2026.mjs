@@ -61,17 +61,24 @@ if (trendSrc) {
   const INCLUDED = new Set(["통합재정자립도", "통합재정자주도"]);
   const trends = {};
   for (const line of tLines) {
-    const [metric, type, year, value, source] = line.split(",");
+    const cells = line.split(",");
+    if (cells.length !== 5) throw new Error(`열 수 불일치: ${line}`);
+    const [metric, type, year, value, source] = cells;
     if (!INCLUDED.has(metric)) continue;
     const num = Number(value);
-    if (Number.isNaN(num) || !/^\d{4}$/.test(year)) throw new Error(`형식 오류: ${line}`);
+    if (value.trim() === "" || !Number.isFinite(num) || !/^\d{4}$/.test(year)) throw new Error(`형식 오류: ${line}`);
     trends[metric] ??= { source, byType: {} };
-    (trends[metric].byType[type] ??= {})[year] = num;
+    const slot = (trends[metric].byType[type] ??= {});
+    if (year in slot) throw new Error(`중복 행: ${line}`);
+    slot[year] = num;
   }
+  const TYPES = ["전국", "특별광역특별자치시", "도특별자치도", "시", "군", "자치구"].sort().join();
+  const YEARS = ["2019", "2020", "2021", "2022", "2023", "2024", "2025", "2026"].join();
   for (const m of INCLUDED) {
-    const types = Object.keys(trends[m]?.byType ?? {});
-    if (types.length !== 6 || types.some((t) => Object.keys(trends[m].byType[t]).length !== 8)) {
-      throw new Error(`${m}: 유형 6개 × 연도 8개(2019~2026)가 아닙니다`);
+    const byType = trends[m]?.byType ?? {};
+    if (Object.keys(byType).sort().join() !== TYPES) throw new Error(`${m}: 유형 집합 불일치`);
+    for (const t of Object.keys(byType)) {
+      if (Object.keys(byType[t]).sort().join() !== YEARS) throw new Error(`${m}/${t}: 연도 집합이 2019~2026이 아닙니다`);
     }
   }
   const tOut = `// 자동 생성 파일 — scripts/gen-nabo2026.mjs 로 재생성. 직접 수정 금지.

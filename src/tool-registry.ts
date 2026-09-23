@@ -21,6 +21,7 @@ import * as grantIncentive from "./tools/grant-incentive.js";
 import * as contract from "./tools/contract.js";
 import * as searchLocalGov from "./tools/search-local-gov.js";
 import * as fiscalProfile from "./tools/fiscal-profile.js";
+import * as crisisIndicators from "./tools/crisis-indicators.js";
 
 interface ToolDef {
   name: string;
@@ -151,6 +152,12 @@ const TOOLS: ToolDef[] = [
     description: "재정 프로필 — NABO 「2026 대한민국 지방재정」 부록 지표 + 같은 유형 내 순위·평균 + 최신 결산 자립도·자주도 (비교 기준)",
     schema: zodToJsonSchema(fiscalProfile.schema),
     handler: fiscalProfile.handler,
+  },
+  {
+    name: "check_fiscal_crisis_indicators",
+    description: "재정위기·주의단체 지정기준(지방재정법 시행령 제65조의3) 대비 결산 지표 점검 — 통합재정수지비율·예산대비채무비율·공기업부채비율 3/6 지표, 참고 판정 (지방재정365)",
+    schema: zodToJsonSchema(crisisIndicators.schema),
+    handler: crisisIndicators.handler,
   },
   {
     name: "search_local_gov",
