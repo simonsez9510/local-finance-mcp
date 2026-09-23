@@ -87,6 +87,7 @@ async function main(): Promise<void> {
     assert(!profile1.isError, "광진구 프로필 에러 없음");
     assert(profile1.text.includes("통합재정자립도: 23.6%") && profile1.text.includes("통합재정자주도: 45.5%"), "광진구 NABO 값 원문 일치");
     assert(profile1.text.includes("(자치구)"), "광진구 유형 자치구");
+    assert(profile1.text.includes("19년 27 ·") && profile1.text.includes("26년 23.9 (-3.1%p) / 전국 51.3→47.4"), "자치구 자립도 추이 원문 일치");
 
     const profile2 = await harness.callTool("get_fiscal_profile", { local_gov: "서구" });
     assert(profile2.isError === true, "서구 다중 매칭은 에러");

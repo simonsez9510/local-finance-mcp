@@ -52,3 +52,34 @@ export const NABO2026_ENTITIES: NaboEntityRow[] = ${JSON.stringify(rows, null, 2
 
 writeFileSync(new URL("../src/data/nabo2026.ts", import.meta.url), out, "utf8");
 console.log(`${rows.length}행 생성`);
+
+const trendSrc = process.argv[3];
+if (trendSrc) {
+  const tLines = readFileSync(trendSrc, "utf8").replace(/^﻿/, "").trim().split(/\r?\n/);
+  if (tLines.some((l) => l.includes('"'))) throw new Error("따옴표가 든 CSV는 지원하지 않습니다");
+  tLines.shift();
+  const INCLUDED = new Set(["통합재정자립도", "통합재정자주도"]);
+  const trends = {};
+  for (const line of tLines) {
+    const [metric, type, year, value, source] = line.split(",");
+    if (!INCLUDED.has(metric)) continue;
+    const num = Number(value);
+    if (Number.isNaN(num) || !/^\d{4}$/.test(year)) throw new Error(`형식 오류: ${line}`);
+    trends[metric] ??= { source, byType: {} };
+    (trends[metric].byType[type] ??= {})[year] = num;
+  }
+  for (const m of INCLUDED) {
+    const types = Object.keys(trends[m]?.byType ?? {});
+    if (types.length !== 6 || types.some((t) => Object.keys(trends[m].byType[t]).length !== 8)) {
+      throw new Error(`${m}: 유형 6개 × 연도 8개(2019~2026)가 아닙니다`);
+    }
+  }
+  const tOut = `// 자동 생성 파일 — scripts/gen-nabo2026.mjs 로 재생성. 직접 수정 금지.
+// 출처: 국회예산정책처(2026.9) 「2026 대한민국 지방재정」 본문 연도별·자치단체별 통합재정자립도(인쇄 p.106)·자주도(p.107).
+// 2020~2026은 인쇄 p.11 요약표와 전수 대조, 2019는 PDF 렌더 이미지와 대조.
+
+export const NABO2026_TRENDS: Record<string, { source: string; byType: Record<string, Record<string, number>> }> = ${JSON.stringify(trends, null, 2)};
+`;
+  writeFileSync(new URL("../src/data/nabo2026-trends.ts", import.meta.url), tOut, "utf8");
+  console.log(`추이 ${INCLUDED.size}개 지표 생성`);
+}

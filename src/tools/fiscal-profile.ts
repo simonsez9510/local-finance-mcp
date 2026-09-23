@@ -5,6 +5,7 @@ import { z } from "zod";
 import { FinanceApiClient } from "../lib/api-client.js";
 import { resolveLocalGov } from "../lib/local-gov-codes.js";
 import { NABO2026_ENTITIES, NaboEntityRow } from "../data/nabo2026.js";
+import { NABO2026_TRENDS } from "../data/nabo2026-trends.js";
 
 export const schema = z.object({
   local_gov: z.string().describe("자치단체명 (예: 광진구, 서울광진구, 서울본청)"),
@@ -16,6 +17,14 @@ export type Input = z.infer<typeof schema>;
 type EntityType = "특·광역시 본청" | "도 본청" | "시" | "군" | "자치구";
 
 const METRO_SIDO = new Set(["서울", "부산", "대구", "인천", "광주", "대전", "울산", "세종"]);
+
+const TREND_TYPE: Record<EntityType, string> = {
+  "특·광역시 본청": "특별광역특별자치시",
+  "도 본청": "도특별자치도",
+  "시": "시",
+  "군": "군",
+  "자치구": "자치구",
+};
 
 // @allow 국회예산정책처(2026.9) 인쇄 p.11 「연도별·자치단체별 통합재정자립도/자주도」 2026년 행
 const NABO_TYPE_AVG_2026: Record<EntityType, { selfReliance: number; autonomy: number }> = {
@@ -171,6 +180,16 @@ export async function handler(api: FinanceApiClient, args: Input) {
   );
   if (row.sido === "세종" || row.sido === "제주") {
     lines.push(`- ${row.sido}은 단층제라 NABO 원문에서 별도 표기하나, 이 도구는 ${type} 유형으로 묶어 비교합니다.`);
+  }
+
+  const trendType = TREND_TYPE[type];
+  lines.push("", `### 유형 추이 2019→2026 — NABO 본문(인쇄 pp.106~107), ${type} 평균`);
+  for (const metric of ["통합재정자립도", "통합재정자주도"]) {
+    const t = NABO2026_TRENDS[metric].byType;
+    const series = t[trendType];
+    const national = t["전국"];
+    const diff = (s: Record<string, number>) => (s["2026"] - s["2019"]).toFixed(1);
+    lines.push(`- ${metric}: ${Object.keys(series).sort().map((y) => `${y.slice(2)}년 ${series[y]}`).join(" · ")} (${diff(series)}%p) / 전국 ${national["2019"]}→${national["2026"]} (${diff(national)}%p)`);
   }
 
   const flags: string[] = [];
