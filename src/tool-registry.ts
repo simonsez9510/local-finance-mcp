@@ -55,6 +55,15 @@ function coerceArgs(zodSchema: z.ZodObject<z.ZodRawShape>, args: Record<string, 
 export function parseToolArgs(tool: Pick<ToolDef, "zod">, args: Record<string, unknown>):
   | { ok: true; data: Record<string, unknown> }
   | { ok: false; message: string } {
+  const allowed = Object.keys(tool.zod.shape);
+  const unknown = Object.keys(args).filter((k) => !allowed.includes(k));
+  if (unknown.length > 0) {
+    return { ok: false, message:
+        allowed.length > 0
+          ? `인자 오류 — 알 수 없는 인자: ${unknown.join(", ")} (허용: ${allowed.join(", ")}). 스키마의 인자 이름으로 다시 호출하십시오.`
+          : `인자 오류 — 알 수 없는 인자: ${unknown.join(", ")}. 이 도구는 인자를 받지 않으니 인자 없이 다시 호출하십시오.`,
+    };
+  }
   const parsed = tool.zod.safeParse(coerceArgs(tool.zod, args));
   if (parsed.success) {
     const bad = (["page", "size"] as const).filter((k) => k in parsed.data && !(Number.isInteger(parsed.data[k]) && (parsed.data[k] as number) >= 1));

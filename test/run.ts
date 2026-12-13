@@ -83,6 +83,13 @@ async function main(): Promise<void> {
     assert(search6.text.includes("- **인천서구**") && !search6.text.includes("- **인천서해구**"), "서구 검색에 서해구 행 미포함");
     const search7 = await harness.callTool("search_local_gov", { query: "인천서구" });
     assert(search7.text.includes("인천서해구(검단구 분리)"), "인천서구 코드 승계 안내");
+    const unknownArg = await harness.callTool("search_local_gov", { name: "성남" });
+    assert(
+      unknownArg.isError && unknownArg.text.includes("알 수 없는 인자: name") && unknownArg.text.includes("query") && !unknownArg.text.startsWith("[NOT_FOUND]"),
+      "스키마에 없는 인자는 허용 인자 목록과 함께 거부"
+    );
+    const unknownArg2 = await harness.callTool("get_fiscal_independence", { year: "2024", region: "성남시" });
+    assert(unknownArg2.isError && unknownArg2.text.includes("알 수 없는 인자: region"), "재정 도구도 스키마에 없는 인자 거부");
 
     const profile1 = await harness.callTool("get_fiscal_profile", { local_gov: "광진구" });
     assert(!profile1.isError, "광진구 프로필 에러 없음");
