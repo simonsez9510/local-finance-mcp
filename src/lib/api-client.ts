@@ -163,7 +163,7 @@ export function truncateResponse(text: string): string {
 /**
  * 행 데이터를 보기 좋은 텍스트로 변환
  */
-export function formatRows(rows: Record<string, unknown>[], title: string): string {
+export function formatRows(rows: Record<string, unknown>[], title: string, labels: Record<string, string> = {}): string {
   if (!rows || rows.length === 0) {
     return `[${title}] 조회 결과가 없습니다.`;
   }
@@ -174,10 +174,59 @@ export function formatRows(rows: Record<string, unknown>[], title: string): stri
     lines.push("---");
     for (const [key, value] of Object.entries(row)) {
       if (value !== null && value !== undefined && value !== "") {
-        lines.push(`- **${key}**: ${value}`);
+        lines.push(labels[key] ? `- **${labels[key]}** (${key}): ${value}` : `- **${key}**: ${value}`);
       }
     }
   }
 
   return lines.join("\n");
+}
+
+// @allow 지방재정365 공식 명세(retvDtstDtsApi.do)로 확인한 필드만 둔다 — 근거 intent/2026-09-23-fiscal-profile.md 21줄
+const FIELD_LABELS: Record<string, Record<string, string>> = {
+  FNCST: {
+    rate1: "재정자립도[결산](개편 전)",
+    rate2: "재정자립도[결산](개편 후)",
+    pfa_amt1: "자체수입(개편 전)",
+    pfa_amt2: "세입결산규모",
+    pfa_amt3: "자체수입(개편 후)",
+  },
+  FDOST: {
+    rate1: "재정자주도[결산](개편 전)",
+    rate2: "재정자주도[결산](개편 후)",
+    pfa_amt2: "자주재원",
+    pfa_amt3: "세입결산규모",
+    pfa_amt4: "자체수입(개편 후)",
+  },
+};
+const UNVERIFIED_FIELDS = new Set(["HCFDA", "QWGJK", "UCMZQA", "LLBSI", "WCEGCF"]);
+const UNVERIFIED_NOTE =
+  "[필드 정의 미확인] 이 데이터셋의 금액·비율 필드 정의는 공식 명세로 확인되지 않았다. 필드명만 보고 의미를 추측해 답하지 말고, 인용할 때는 원 필드명과 값을 그대로 적을 것.";
+
+export interface RowsResultInput {
+  hubCode: string;
+  title: string;
+  rows: Record<string, unknown>[];
+  total: number;
+  page: number;
+  size: number;
+  retry: string;
+}
+
+export function notFound(message: string) {
+  return { content: [{ type: "text" as const, text: `[NOT_FOUND] ${message}` }], isError: true };
+}
+
+export function rowsResult(input: RowsResultInput) {
+  const { hubCode, title, rows, total, page, size, retry } = input;
+  if (rows.length === 0) {
+    const pageFirst = page > 1 ? `page=${page}가 마지막 페이지를 넘었을 수 있으니 먼저 page=1로 다시 조회하고, 그래도 0건이면 ` : "";
+    return notFound(`${title}: 0건. 자료가 없다고 단정하거나 기억으로 숫자를 만들지 말 것. 다음 시도: ${pageFirst}${retry}`);
+  }
+  const parts: string[] = [];
+  if (UNVERIFIED_FIELDS.has(hubCode)) parts.push(UNVERIFIED_NOTE);
+  const received = (page - 1) * size + rows.length;
+  if (total > received) parts.push(`다음 페이지: 같은 인자에 page=${page + 1} (전체 ${total}건 중 ${received}건까지 받음)`);
+  parts.push(formatRows(rows, title, FIELD_LABELS[hubCode]));
+  return { content: [{ type: "text" as const, text: truncateResponse(parts.join("\n\n")) }] };
 }

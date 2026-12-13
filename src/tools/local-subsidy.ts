@@ -2,7 +2,7 @@
  * 지방보조금 (HUB: UCMZQA, 신 시스템 - 필수 파라미터 없음)
  */
 import { z } from "zod";
-import { FinanceApiClient, formatRows, truncateResponse } from "../lib/api-client.js";
+import { FinanceApiClient, rowsResult } from "../lib/api-client.js";
 import { resolveLocalGov } from "../lib/local-gov-codes.js";
 
 export const schema = z.object({
@@ -33,9 +33,15 @@ export async function handler(api: FinanceApiClient, args: Input) {
     const totalCount = result.head?.[0]?.list_total_count || 0;
     const rows = result.row || [];
     const title = `지방보조금 ${args.year}년${args.local_gov ? ` - ${args.local_gov}` : ""} (총 ${totalCount}건)`;
-    const text = truncateResponse(formatRows(rows as Record<string, unknown>[], title));
-
-    return { content: [{ type: "text" as const, text }] };
+    return rowsResult({
+      hubCode: "UCMZQA",
+      title,
+      rows: rows as Record<string, unknown>[],
+      total: Number(totalCount) || 0,
+      page: args.page,
+      size: args.size,
+      retry: "year=를 다른 회계연도로 바꾸거나(결산 자료는 직전 연도까지인 경우가 많다) local_gov 명칭을 search_local_gov로 확인한 뒤 다시 조회하십시오.",
+    });
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
     return { content: [{ type: "text" as const, text: `지방보조금 조회 실패: ${msg}` }], isError: true };

@@ -150,6 +150,48 @@ async function main(): Promise<void> {
       assert(hasResponse, `${test.name} 응답 있음 (${result.isError ? "API 에러" : "데이터"})`);
     }
 
+    // ── 4-2. 출력 안내·0건·필드 풀이·인자 검증 ──
+    const toolNames = new Set(tools.map((t) => t.name));
+    const strayArgs = (toolName: string, text: string): string[] => {
+      const props = Object.keys((tools.find((t) => t.name === toolName)?.inputSchema as { properties?: object }).properties ?? {});
+      return (text.match(/\b[a-z][a-z_]*(?==)/g) ?? []).filter((w) => !props.includes(w) && !toolNames.has(w));
+    };
+
+    const empty = await harness.callTool("get_fiscal_independence", { year: "2030", local_gov: "광진구" });
+    assert(empty.isError && empty.text.startsWith("[NOT_FOUND]") && empty.text.includes("단정"), "0건 → isError·[NOT_FOUND]·지어내기 금지");
+    assert(/year=/.test(empty.text) && strayArgs("get_fiscal_independence", empty.text).length === 0, `0건 재시도 안내는 이 도구 인자만 (${strayArgs("get_fiscal_independence", empty.text).join(",")})`);
+
+    const indep = await harness.callTool("get_fiscal_independence", { year: 2024, local_gov: "광진구" });
+    assert(!indep.isError && indep.text.includes("재정자립도[결산](개편 후)") && indep.text.includes("rate2"), "자립도 필드 풀이(원 필드명 병기)·숫자 연도 허용");
+    const auto = await harness.callTool("get_fiscal_autonomy", { year: "2024", local_gov: "광진구" });
+    assert(!auto.isError && auto.text.includes("자주재원") && !auto.text.includes("[필드 정의 미확인]"), "자주도 필드 풀이");
+    const subsidy = await harness.callTool("get_local_subsidy", { year: "2024", local_gov: "광진구" });
+    assert(!subsidy.isError && subsidy.text.includes("[필드 정의 미확인]"), "정의 미확인 허브 경고");
+
+    const badSize = await harness.callTool("get_fiscal_independence", { year: "2024", size: "많이" });
+    assert(badSize.isError && badSize.text.includes("size"), "인자 형식 오류는 인자명과 함께 거부");
+    const nullGov = await harness.callTool("get_fiscal_independence", { year: "2024", local_gov: null, page: null });
+    assert(!nullGov.isError, `null 선택 인자는 생략으로 처리 (${nullGov.text.slice(0, 80)})`);
+    const zeroPage = await harness.callTool("get_fiscal_independence", { year: "2024", page: 0 });
+    assert(zeroPage.isError && zeroPage.text.includes("page"), "page 0 거부");
+    const strSize = await harness.callTool("get_expense_by_project", { year: "2024", exe_ymd: "20241231", local_gov: "광진구", size: "2" });
+    assert(!strSize.isError && strSize.text.includes("page=2") && strSize.text.includes("(2건)"), "숫자 문자열 size 허용");
+    const overPage = await harness.callTool("get_expense_by_project", { year: "2024", exe_ymd: "20241231", local_gov: "광진구", page: 99999 });
+    assert(overPage.isError && overPage.text.startsWith("[NOT_FOUND]") && overPage.text.includes("page=1로") && strayArgs("get_expense_by_project", overPage.text).length === 0, `범위 밖 page는 page=1 재조회부터 안내 (${overPage.text.slice(0, 100)})`);
+    assert(!empty.text.includes("page=1로"), "page 1의 0건에는 page 재조회 안내 없음");
+
+    const paged = await harness.callTool("get_expense_by_project", { year: "2024", exe_ymd: "20241231", local_gov: "광진구", size: 2 });
+    assert(!paged.isError && paged.text.includes("page=2") && strayArgs("get_expense_by_project", paged.text).length === 0, "다음 페이지 안내");
+
+    const budgetTool = tools.find((t) => t.name === "get_budget");
+    const pageProp = (budgetTool?.inputSchema as { properties: Record<string, { default?: unknown }> }).properties.page;
+    assert(pageProp?.default === 1, "스키마에 기본값 노출");
+    assert(!!budgetTool && budgetTool.description.includes("링크"), "get_budget 설명이 링크 반환을 밝힘");
+
+    const noGov = await harness.callTool("search_local_gov", { query: "없는자치단체이름" });
+    assert(noGov.isError && noGov.text.startsWith("[NOT_FOUND]"), "search_local_gov 0건 → [NOT_FOUND]");
+    assert(search1.text.includes("local_gov"), "search_local_gov 결과에 다음 호출 안내");
+
     // ── 5. 도구 스키마 검증 ──
     console.log("\n[5/5] 도구 스키마 검증");
     for (const tool of tools) {

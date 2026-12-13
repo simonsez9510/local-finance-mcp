@@ -3,7 +3,7 @@
  * 로컬 매핑(LOCAL_GOVS)에서 검색
  */
 import { z } from "zod";
-import { FinanceApiClient } from "../lib/api-client.js";
+import { FinanceApiClient, notFound } from "../lib/api-client.js";
 import { findLocalGovCode, LOCAL_GOVS } from "../lib/local-gov-codes.js";
 
 export const schema = z.object({
@@ -26,14 +26,9 @@ export async function handler(_api: FinanceApiClient, args: Input) {
 
     const results = findLocalGovCode(args.query);
     if (results.length === 0) {
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: `"${args.query}"에 해당하는 자치단체를 찾을 수 없습니다.`,
-          },
-        ],
-      };
+      return notFound(
+        `"${args.query}"에 해당하는 자치단체를 찾을 수 없습니다. 다음 시도: 시군구 이름만(예: "남동구") 또는 광역명을 붙여(예: "인천 남동구") 다시 검색하거나, query 없이 불러 광역 본청 목록을 보십시오.`
+      );
     }
 
     const lines = [`## "${args.query}" 검색 결과 (${results.length}건)`, ""];
@@ -41,6 +36,7 @@ export async function handler(_api: FinanceApiClient, args: Input) {
       const region = r.region ? ` [${r.region}]` : "";
       lines.push(`- **${r.name}**${region} — 코드: \`${r.code}\`${r.note ? ` — ${r.note}` : ""}`);
     }
+    lines.push("", `다음: 재정 도구의 local_gov 인자에 위 **굵은 이름**을 그대로 넣는다(예: local_gov="${results[0].name}").`);
 
     return { content: [{ type: "text" as const, text: lines.join("\n") }] };
   } catch (error) {

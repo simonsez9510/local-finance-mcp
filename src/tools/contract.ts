@@ -3,7 +3,7 @@
  * 필수: smz_ctrt_ymd (계약일자)
  */
 import { z } from "zod";
-import { FinanceApiClient, formatRows, truncateResponse } from "../lib/api-client.js";
+import { FinanceApiClient, rowsResult } from "../lib/api-client.js";
 import { findLocalGovCode } from "../lib/local-gov-codes.js";
 
 export const schema = z.object({
@@ -34,9 +34,15 @@ export async function handler(api: FinanceApiClient, args: Input) {
     const totalCount = result.head?.[0]?.list_total_count || 0;
     const rows = result.row || [];
     const title = `계약현황 ${args.smz_ctrt_ymd}${args.local_gov ? ` - ${args.local_gov}` : ""} (총 ${totalCount}건)`;
-    const text = truncateResponse(formatRows(rows as Record<string, unknown>[], title));
-
-    return { content: [{ type: "text" as const, text }] };
+    return rowsResult({
+      hubCode: "WCEGCF",
+      title,
+      rows: rows as Record<string, unknown>[],
+      total: Number(totalCount) || 0,
+      page: args.page,
+      size: args.size,
+      retry: "smz_ctrt_ymd=를 다른 날짜로 바꾸거나(그날 계약이 없을 수 있다) local_gov 명칭을 search_local_gov로 확인하십시오.",
+    });
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
     return { content: [{ type: "text" as const, text: `계약현황 조회 실패: ${msg}` }], isError: true };
