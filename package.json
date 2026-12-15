@@ -2,6 +2,7 @@
   "name": "local-finance-mcp",
   "version": "1.0.0",
   "description": "지방재정365 Open API MCP Server",
+  "license": "MIT",
   "type": "module",
   "main": "build/index.js",
   "bin": {
